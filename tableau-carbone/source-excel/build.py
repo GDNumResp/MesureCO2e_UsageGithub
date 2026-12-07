@@ -870,6 +870,53 @@ s4 = '=IF(S_Brut>0,"Intensité : "&FIXED(S_YTD*1000/S_Brut,1)&" gCO₂e par doll
 for i, s in enumerate([s1, s2, s3, s4]):
     para(wsS, AR + 1 + i, 2, s, 12, 30)
 
+# Volumes de tokens (année affichée) : totaux, par mois (mois mesurés seulement), par modèle
+VR = AR + 6
+section(wsS, f'B{VR}', 'Volumes de tokens (année affichée)', 12)
+VK = [('input', 'D_I', 'Colonne input de l\'export'), ('cache_read', 'D_CR', 'Colonne cache_read de l\'export'),
+      ('cache_write', 'D_CW', 'Colonne cache_write de l\'export'), ('output', 'D_O', 'Colonne output de l\'export'),
+      ('Équivalent output', 'D_TO', 'Pondération par modèle (Calcul)')]
+for i, (lab, rng, sub) in enumerate(VK):
+    tile(wsS, VR + 1, 2 + 2 * i, 2 if i < 4 else 4, lab, f'=SUMIFS({rng},D_An,S_An,D_Lig,">0")', F_TOK, sub, 16)
+VM = VR + 5
+section(wsS, f'B{VM}', 'Volumes de tokens par mois (mois mesurés, sans projection)', 12)
+def vhead(r, first):
+    wsS.merge_cells(start_row=r, start_column=2, end_row=r, end_column=8)
+    for c, lab in [(2, first), (9, 'input'), (10, 'cache_read'), (11, 'cache_write'), (12, 'output'), (13, 'Éq. output')]:
+        x = wsS.cell(r, c, lab); x.font = f(9, True, INK2); x.alignment = Alignment(horizontal='left' if c == 2 else 'right')
+    for c in range(2, 14): wsS.cell(r, c).fill = HEAD_FILL; wsS.cell(r, c).border = B_BOT
+VRNG = ['D_I', 'D_CR', 'D_CW', 'D_O', 'D_TO']
+vhead(VM + 1, 'Mois')
+for m in range(1, 13):
+    r = VM + 1 + m
+    wsS.merge_cells(start_row=r, start_column=2, end_row=r, end_column=8)
+    cellv(wsS, f'B{r}', f'="{MOIS[m - 1]} "&S_An')
+    for j, rng in enumerate(VRNG):
+        cellv(wsS, f'{CL(9 + j)}{r}', f'=IF(COUNTIFS(D_An,S_An,D_Mois,{m},D_Lig,">0")=0,"",SUMIFS({rng},D_An,S_An,D_Mois,{m},D_Lig,">0"))', F_TOK, f(10, j == 4, NAVY if j == 4 else INK), align=Alignment(horizontal='right'))
+    for c in range(2, 14): wsS.cell(r, c).border = Border(bottom=Side(style='hair', color=LINE))
+r = VM + 14
+wsS.merge_cells(start_row=r, start_column=2, end_row=r, end_column=8)
+cellv(wsS, f'B{r}', 'Total', font=f(10, True))
+for j in range(5):
+    c = CL(9 + j); cellv(wsS, f'{c}{r}', f'=SUM({c}{VM + 2}:{c}{VM + 13})', F_TOK, f(10, True, NAVY if j == 4 else INK), align=Alignment(horizontal='right'))
+for c in range(2, 14): wsS.cell(r, c).border = Border(top=Side(style='thin', color=INK2))
+VD = VM + 16
+section(wsS, f'B{VD}', 'Volumes de tokens par modèle (classés comme dans Empreinte)', 12)
+note(wsS, f'B{VD + 1}', "Les noms « Auto: X » sont regroupés avec X, comme dans Empreinte. Volumes bruts de l'export (lignes Copilot) ; l'équivalent output pondère chaque catégorie par son prix rapporté au prix de l'output du même modèle.")
+vhead(VD + 2, 'Modèle')
+for k in range(NM):
+    r = VD + 3 + k; er = R0 + k
+    wsS.merge_cells(start_row=r, start_column=2, end_row=r, end_column=8)
+    cellv(wsS, f'B{r}', f'=Empreinte!C{er}')
+    for j, rng in enumerate(VRNG):
+        cellv(wsS, f'{CL(9 + j)}{r}', f'=IF($B{r}="","",SUMIFS({rng},D_Grp,$B{r},D_An,S_An))', F_TOK, f(10, j == 4, NAVY if j == 4 else INK), align=Alignment(horizontal='right'))
+r = VD + 3 + NM
+wsS.merge_cells(start_row=r, start_column=2, end_row=r, end_column=8)
+cellv(wsS, f'B{r}', 'Total', font=f(10, True))
+for j in range(5):
+    c = CL(9 + j); cellv(wsS, f'{c}{r}', f'=SUM({c}{VD + 3}:{c}{r - 1})', F_TOK, f(10, True, NAVY if j == 4 else INK), align=Alignment(horizontal='right'))
+for c in range(2, 14): wsS.cell(r, c).border = Border(top=Side(style='thin', color=INK2))
+
 # ---------- Méthodologie ----------
 title(wsM, 'Méthodologie', 'Méthode « Contrôle des tokens GitHub Copilot pour l\'empreinte carbone de l\'inférence » du 20 octobre 2026.')
 wsM.column_dimensions['B'].width = 120
@@ -976,7 +1023,7 @@ for i, (h, v) in enumerate(zip(EXPORT, ex)):
     a = wsH.cell(r + i, 3, f'{h} : {v}' if v else f'{h} : (vide)'); a.font = Font(name='Consolas', size=9, color=INK2)
 r += len(EXPORT) + 1
 wsH.cell(r, 2, 'Onglets').font = f(12, True); r += 1
-for t in ["Synthèse : indicateurs clés de l'année, tendance, graphique mensuel, modèles les plus émetteurs, phrases à retenir.",
+for t in ["Synthèse : indicateurs clés de l'année, tendance, graphique mensuel, modèles les plus émetteurs, phrases à retenir, volumes de tokens (input, cache_read, cache_write, output, équivalent output) au total, par mois et par modèle.",
           "Empreinte : tableau mois par mois (réel et projeté), répartition par modèle, cumul, série quotidienne, classement complet des modèles.",
           "Projections 2030 : quatre abaques de croissance annuelle (utilisateurs, tokens par utilisateur, intensité par token) appliqués à l'année de base extrapolée sur 12 mois, modifiables, avec graphique et cumul 2027–2030.",
           "Calcul : formules, réglages globaux et paramètres par modèle (prix, convention, e_O, facteurs).",

@@ -366,9 +366,18 @@ body.has-data #emptyState{display:none}
 .synth .sbar .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .synth .sbar .p{color:var(--ink-2);font-variant-numeric:tabular-nums}
 .synth .msgs{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:14px}
+.synth .vol{display:flex;flex-direction:column;gap:10px}
+.synth .vol-h{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.synth .vol-h h3{margin:0}
+.synth .vk{grid-template-columns:repeat(5,minmax(0,1fr))}
+.synth .vk .v{font-size:24px}
+.synth .vol h4.ch{margin:8px 0 0}
+.synth .voltab td.b{font-weight:600}
+.synth .voltab tr.tot td{font-weight:700;border-top:1px solid var(--ink-2)}
+.synth .voltab td:first-child{max-width:320px}
 .synth .foot{font-size:11.5px;color:var(--muted);border-top:1px solid var(--line);padding-top:12px}
 .synth-actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:12px}
-@media (max-width:860px){ .synth{padding:18px} .synth .big{grid-template-columns:repeat(2,minmax(0,1fr))} .synth .row2{grid-template-columns:minmax(0,1fr)} .synth .sh .meta{text-align:left} .synth .k .v{font-size:24px} }
+@media (max-width:860px){ .synth{padding:18px} .synth .big{grid-template-columns:repeat(2,minmax(0,1fr))} .synth .vk .k.hero{grid-column:1/-1} .synth .row2{grid-template-columns:minmax(0,1fr)} .synth .sh .meta{text-align:left} .synth .k .v{font-size:24px} }
 </style>
 
 <div class="wrap">
@@ -823,6 +832,7 @@ const nf = (d=0) => new Intl.NumberFormat(LOC(),{maximumFractionDigits:d,minimum
 const fmtInt = v => nf(0).format(Math.round(v));
 const fmtSig = (v,s=3) => { if (!isFinite(v)) return "—"; if (v===0) return "0"; const d=Math.max(0, s-1-Math.floor(Math.log10(Math.abs(v)))); return nf(Math.min(d,6)).format(v); };
 const fmtTok = v => v>=1e9 ? fmtSig(v/1e9)+L(" Mds"," B") : v>=1e6 ? fmtSig(v/1e6)+" M" : v>=1e3 ? fmtSig(v/1e3)+" k" : fmtInt(v);
+const tokParts = v => v>=1e9 ? [fmtSig(v/1e9),L("Mds","B")] : v>=1e6 ? [fmtSig(v/1e6),"M"] : v>=1e3 ? [fmtSig(v/1e3),"k"] : [fmtInt(v),""];
 const co2 = g => g>=1e6 ? [fmtSig(g/1e6),"t CO₂e"] : g>=1e3 ? [fmtSig(g/1e3),"kg CO₂e"] : [fmtSig(g),"g CO₂e"];
 const co2s = g => co2(g).join(" ");
 const kwhs = k => k>=1000 ? fmtSig(k/1000)+" MWh" : k>=1 ? fmtSig(k)+" kWh" : fmtSig(k*1000)+" Wh";
@@ -2052,6 +2062,31 @@ function renderSynth(){
   const [b1,gm]=topBlock(L("Modèles les plus émetteurs","Top emitting models"),x=>x.r.modelRaw,"model"); r3.append(b1);
   if (DATA.hasUser){ const [b2]=topBlock(L("Utilisateurs","Users"),x=>x.r.user,"user"); r3.append(b2); }
   box.append(r3);
+  // volumes de tokens : totaux, par modèle et par mois (mois réels seulement, sans projection)
+  const VOLK=[["I","input"],["CR","cache_read"],["CW","cache_write"],["O","output"],["TO",L("Équivalent output","Output equivalent")]];
+  const vAdd=(o,x)=>{ o.I+=x.r.I; o.CR+=x.r.CR; o.CW+=x.r.CW; o.O+=x.r.O; o.TO+=x.TO; };
+  const vTot={I:0,CR:0,CW:0,O:0,TO:0}; const vMod=new Map(), vMon=new Map();
+  for (const x of RES){ vAdd(vTot,x); const mk=x.r.modelRaw, mo=x.r.date.slice(0,7);
+    if (!vMod.has(mk)) vMod.set(mk,{k:mk,I:0,CR:0,CW:0,O:0,TO:0,g:0}); const a=vMod.get(mk); vAdd(a,x); a.g+=x.g;
+    if (!vMon.has(mo)) vMon.set(mo,{k:mo,I:0,CR:0,CW:0,O:0,TO:0}); vAdd(vMon.get(mo),x); }
+  const volMods=[...vMod.values()].sort((p,q)=>q.TO-p.TO||q.g-p.g), volMons=[...vMon.values()].sort((p,q)=>p.k.localeCompare(q.k));
+  const vb=el("div",{class:"vol"}); const vh=el("div",{class:"vol-h"}); vh.append(el("h3",{text:L("Volumes de tokens","Token volumes")}));
+  const vx=el("button",{class:"btn",type:"button",text:L("Exporter les volumes (CSV)","Export volumes (CSV)")}); vx.addEventListener("click",()=>exportVolumes(vTot,volMods,volMons)); vh.append(vx); vb.append(vh);
+  const vk=el("div",{class:"big vk"});
+  for (const [kk,lab] of VOLK){ const d=el("div",{class:"k"+(kk==="TO"?" hero":"")}); const [vv,vu]=tokParts(vTot[kk]); const v=el("div",{class:"v",title:fmtInt(vTot[kk])}); v.append(vv); if (vu) v.append(el("small",{text:vu}));
+    d.append(el("div",{class:"l",text:lab}), v, el("div",{class:"s",text:kk==="TO"?L("Pondération par modèle de la vue Calcul","Per-model weighting from the Calculation view"):kk==="I"?L("Colonne input de l'export","Export input column"):L(`Colonne ${lab} de l'export`,`Export ${lab} column`)})); vk.append(d); }
+  vb.append(vk);
+  const vHead=first=>row("th",[first,"input","cache_read","cache_write","output",L("Éq. output","Output eq.")],[0,1,1,1,1,1]);
+  const vCells=(tr,o)=>{ for (const [kk] of VOLK) tr.append(el("td",{class:"r num"+(kk==="TO"?" b":""),text:o[kk]?fmtTok(o[kk]):"—",title:fmtInt(o[kk])})); };
+  const vTable=(first,items,label,click)=>{ const t=el("table",{class:"voltab"}); t.append(el("thead",{},vHead(first))); const tb=el("tbody");
+    for (const o of items){ const tr=el("tr"); const n=el("td"); n.append(el("span",{class:"nm",text:label(o),title:label(o)})); tr.append(n); vCells(tr,o);
+      if (click){ tr.classList.add("clickf"); tr.title=L("Cliquer pour filtrer sur ce modèle","Click to filter on this model"); tr.addEventListener("click",()=>clickFilter("model",o.k)); } tb.append(tr); }
+    const tf=el("tr",{class:"tot"}); tf.append(el("td",{text:"Total"})); vCells(tf,vTot); tb.append(tf); t.append(tb); const w=el("div",{class:"tbl-wrap"}); w.append(t); return w; };
+  const curM=b.slice(0,7), partM=mm=>(mm===curM && mm>lastFull) || (mm===a.slice(0,7) && a.slice(8)!=="01");
+  vb.append(el("h4",{class:"ch",text:L("Par modèle","By model")}), vTable(L("Modèle","Model"),volMods,o=>o.k,true));
+  vb.append(el("h4",{class:"ch",text:L("Par mois","By month")}), vTable(L("Mois","Month"),volMons,o=>frMonth(o.k)+(partM(o.k)?L(" (incomplet)"," (incomplete)"):""),false));
+  vb.append(el("p",{class:"small muted",text:L("Volumes bruts de l'export (lignes Copilot de la période et des filtres) ; mois mesurés seulement, sans projection. L'équivalent output pondère chaque catégorie par son prix rapporté au prix de l'output du même modèle (T_O, vue Calcul). Clic sur un modèle : filtrer.","Raw export volumes (Copilot rows of the period and filters); measured months only, no projection. The output equivalent weights each category by its price relative to the same model's output price (T_O, Calculation view). Click a model: filter.")}));
+  box.append(vb);
   // messages clés
   const msgs=[];
   msgs.push(L(`${co2s(G)} émis entre le ${frDate(a)} et le ${frDate(b)}, pour ${fmtTok(TO)} tokens équivalent output${DATA.hasGross&&$d>0?` et ${usd($d)} de dépense brute`:""}.`,`${co2s(G)} emitted from ${frDate(a)} to ${frDate(b)}, for ${fmtTok(TO)} output-equivalent tokens${DATA.hasGross&&$d>0?` and ${usd($d)} of gross spend`:""}.`));
@@ -2065,6 +2100,7 @@ function renderSynth(){
     `${L("Empreinte","Footprint")}${L(" : ",": ")}${co2s(G)} (${L("fourchette","range")} ${co2s(lo)} – ${co2s(hi)})`,
     landTxt, DATA.hasGross?`${L("Dépense brute","Gross spend")}${L(" : ",": ")}${usd($d)} (${fmtSig(G/($d||1))} gCO₂e/$)`:"",
     `${L("Utilisateurs actifs","Active users")}${L(" : ",": ")}${users} (${co2s(users?G/users:0)} ${L("par utilisateur","per user")})`, "",
+    `${L("Volumes de tokens","Token volumes")}${L(" : ",": ")}input ${fmtTok(vTot.I)} · cache_read ${fmtTok(vTot.CR)} · cache_write ${fmtTok(vTot.CW)} · output ${fmtTok(vTot.O)} · ${L("équivalent output","output equivalent")} ${fmtTok(vTot.TO)}`, "",
     ...msgs.map(s=>"• "+s)].filter((x,i,arr)=>x!==""||(arr[i-1]!=="" && i>0)).join("\n");
 }
 $("synCopy").addEventListener("click",async()=>{ const box=$("synBox"); box.value=SYN_TXT; try{ await navigator.clipboard.writeText(SYN_TXT); $("synMsg").textContent=L("Texte copié dans le presse-papiers.","Text copied to the clipboard."); box.hidden=true; }catch(e){ box.hidden=false; box.select(); $("synMsg").textContent=L("Copie automatique impossible ici : sélectionnez le texte ci-dessous.","Automatic copy unavailable here: select the text below."); } });
@@ -2710,6 +2746,13 @@ function exportAbq(base,S,sel){
 
 /* ---------- Exports ---------- */
 function csvEsc(v, sep=","){ const s=String(v??""); return s.includes('"')||s.includes(sep)||/[\r\n]/.test(s) ? '"'+s.replace(/"/g,'""')+'"' : s; }
+function exportVolumes(tot,mods,mons){
+  const fr=LANG==="fr", sep=fr?";":",", r=v=>Math.round(v);
+  const lines=[["niveau","modele","mois","input","cache_read","cache_write","output","tokens_eq_output"].join(sep)];
+  const put=(lv,m,mo,o)=>lines.push([lv,m,mo,o.I,o.CR,o.CW,o.O,r(o.TO)].map(v=>csvEsc(v,sep)).join(sep));
+  put("total","","",tot); for (const o of mods) put("modele",o.k,"",o); for (const o of mons) put("mois","",o.k,o);
+  deliver("copilot-volumes-tokens.csv", lines.join("\n"), "text/csv");
+}
 function exportResults(){
   const m=new Map();
   for (const x of RES){ const k=x.r.date+"\u0000"+x.r.modelRaw; let a=m.get(k); if(!a){a={date:x.r.date,model:x.r.modelRaw,I:0,O:0,CR:0,CW:0,F:0,TO:0,kwh:0,g:0,conv:convName(x.c)+" ("+howName(x.c.how)+")",fe:x.p.fe}; m.set(k,a);} a.I+=x.r.I;a.O+=x.r.O;a.CR+=x.r.CR;a.CW+=x.r.CW;a.F+=x.F;a.TO+=x.TO;a.kwh+=x.kwh;a.g+=x.g; }
