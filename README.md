@@ -25,6 +25,8 @@ Pour chaque ligne de l'export (un jour, un utilisateur, un modèle) :
 3. **Énergie** : `E (kWh) = T_O × e_O × PUE / 1000`.
 4. **Carbone** : `CO2e (kg) = T_O × facteur d'émission par token` (table de facteurs par modèle). Une variante calcule `E × mix électrique + fabrication`, à partir des scénarios EcoLogits v2 (borisruf/carbon-footprint-modeling-tool). Les modèles absents d'EcoLogits sont rapprochés d'un modèle proche.
 
+**Base de calcul au choix** (onglet Calcul du tableau de bord, cellule `C15` de l'onglet Calcul de l'Excel) : *équivalent output* (par défaut, étapes ci-dessus) ou *output du CSV*, où `T_O = O` : le facteur d'émission par token s'applique directement aux tokens output de l'export, sans ratio de prix ni convention de cache (`CO2e = O × FE_token`, `E = O × e_O × PUE / 1000`). Facteurs, sources, contrôles, projections et démonstration suivent la base choisie.
+
 Des **contrôles** automatiques (C1 à C6) vérifient la cohérence de l'export : structure des tokens, convention de cache, rapprochement des coûts recalculés avec `gross_amount` (rapport attendu entre 0,90 et 1,00), et sensibilité aux hypothèses. Une **projection** jusqu'au 31 décembre donne l'atterrissage de l'année avec une fourchette.
 
 Tous les paramètres (formules, facteurs, rapports de prix, PUE, mix électrique) sont affichés et modifiables dans l'onglet **Calcul**, et la méthodologie complète est dans l'onglet **Méthodologie**.

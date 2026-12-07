@@ -141,6 +141,7 @@ for i, (n, v, s) in enumerate(FE_SCEN, start=2):
 name('L_MixNom', "Listes!$A$2:$A$8"); name('L_MixVal', "Listes!$B$2:$B$8"); name('L_MixSrc', "Listes!$C$2:$C$8")
 wsL['E1'] = 'Source des facteurs'; wsL['E2'] = 'Table fournie'; wsL['E3'] = 'EcoLogits'
 wsL['F1'] = 'Oui/Non'; wsL['F2'] = 'Oui'; wsL['F3'] = 'Non'
+wsL['H1'] = 'Base de calcul'; wsL['H2'] = 'Équivalent output'; wsL['H3'] = 'Output du CSV'
 wsL['G1'] = 'Convention'; wsL['G2'] = 'Inclusive'; wsL['G3'] = 'Mixte'; wsL['G4'] = 'Exclusive'
 wsL['I1'] = 'Mois'
 MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.']
@@ -201,7 +202,8 @@ HELP = [
     ('Ligne', f'IF(OR({R("Modele_cle")}="",AND({R("product")}<>"",ISERROR(SEARCH("copilot",{R("product")})))),"",IFERROR(MATCH({R("Modele_cle")},M_Nom,0),MATCH("(Autre modèle)",M_Nom,0)))', '0'),
     ('Groupe', f'IF({L_}="","",SUBSTITUTE(INDEX(M_Nom,{L_})," [ancien tarif]",""))', None),
     ('F_input_frais', f'IF({L_}="","",MAX(0,N({R("input")})-INDEX(M_Delta,{L_})*N({R("cache_read")})-INDEX(M_Eps,{L_})*N({R("cache_write")})))', F_INT),
-    ('T_O', f'IF({L_}="","",{R("F_input_frais")}*INDEX(M_sI,{L_})+N({R("cache_read")})*INDEX(M_sCR,{L_})+N({R("cache_write")})*INDEX(M_sCW,{L_})+N({R("output")}))', F_INT),
+    ('T_O_eq', f'IF({L_}="","",{R("F_input_frais")}*INDEX(M_sI,{L_})+N({R("cache_read")})*INDEX(M_sCR,{L_})+N({R("cache_write")})*INDEX(M_sCW,{L_})+N({R("output")}))', F_INT),
+    ('T_O', f'IF({L_}="","",IF(P_Base="Output du CSV",N({R("output")}),{R("T_O_eq")}))', F_INT),
     ('Energie_kWh', f'IF({L_}="","",{R("T_O")}*INDEX(M_eO,{L_})*INDEX(M_PUE,{L_})/1000)', '0.0000'),
     ('CO2e_kg', f'IF({L_}="","",{R("T_O")}*INDEX(M_FE,{L_}))', '0.0000'),
     ('Montant_brut', f'IF({R("date")}="","",IF(ISNUMBER({R("gross_amount")}),{R("gross_amount")},IFERROR(VALUE(SUBSTITUTE({R("gross_amount")},".",MID(1/2,2,1))),0)))', '0.00'),
@@ -266,7 +268,7 @@ for c in wsD.iter_rows(min_row=2, max_row=ND + 1):
 
 def dcol(n): return f"'Données'!${COL[n]}:${COL[n]}"
 for nm, c in [('D_Date', 'date'), ('D_Prod', 'product'), ('D_I', 'input'), ('D_O', 'output'), ('D_CR', 'cache_read'), ('D_CW', 'cache_write'),
-              ('D_Mod', 'Modele'), ('D_Jour', 'Jour'), ('D_Cle', 'Modele_cle'), ('D_Grp', 'Groupe'), ('D_TO', 'T_O'), ('D_kWh', 'Energie_kWh'),
+              ('D_Mod', 'Modele'), ('D_Jour', 'Jour'), ('D_Cle', 'Modele_cle'), ('D_Grp', 'Groupe'), ('D_TO', 'T_O'), ('D_TOeq', 'T_O_eq'), ('D_kWh', 'Energie_kWh'),
               ('D_CO2', 'CO2e_kg'), ('D_Brut', 'Montant_brut'), ('D_An', 'Annee'), ('D_Mois', 'Mois'), ('D_C2', 'C2_cache_sup_input'),
               ('D_C4F', 'C4_input_frais_negatif'), ('D_C4CW', 'C4_CW_sans_tarif'), ('D_Lig', 'Ligne'), ('D_F', 'F_input_frais')]:
     name(nm, dcol(c))
@@ -284,6 +286,7 @@ SET = [
     ('C12', "Fourchette d'incertitude haute (×)", 2, '0.00', 'P_Hi', "Multiplicateur appliqué au résultat central pour la borne haute."),
     ('C13', 'Projection : fenêtre (jours)', 28, '0', 'P_N', "Rythme quotidien moyen des N derniers jours de données, prolongé jusqu'au 31 décembre."),
     ('C14', 'Projection : ajustement', 0, F_DPCT, 'P_Adj', "Hausse ou baisse appliquée au rythme projeté (ex. +10 % si le déploiement s'élargit)."),
+    ('C15', 'Base de calcul des tokens', 'Équivalent output', None, 'P_Base', "« Équivalent output » = méthode (input et cache pondérés par les prix). « Output du CSV » = FE_token appliqué directement aux tokens output de l'export (T_O = O), sans ratio ni convention de cache."),
 ]
 for ref, lab, v, fmt, nm, com in SET:
     r = int(ref[1:])
@@ -297,6 +300,7 @@ for ref, lab, v, fmt, nm, com in SET:
 dv = DataValidation(type='list', formula1='=Listes!$E$2:$E$3', allow_blank=False); wsC.add_data_validation(dv); dv.add('C6')
 dv = DataValidation(type='list', formula1='=L_MixNom', allow_blank=False); wsC.add_data_validation(dv); dv.add('C7')
 dv = DataValidation(type='list', formula1='=Listes!$F$2:$F$3', allow_blank=False); wsC.add_data_validation(dv); dv.add('C10')
+dv = DataValidation(type='list', formula1='=Listes!$H$2:$H$3', allow_blank=False); wsC.add_data_validation(dv); dv.add('C15')
 for ref in ('C8', 'C11', 'C12', 'C13'):
     dv = DataValidation(type='decimal', operator='greaterThanOrEqual', formula1='0'); wsC.add_data_validation(dv); dv.add(ref)
 cellv(wsC, 'D9', '=INDEX(L_MixSrc,MATCH(P_MixNom,L_MixNom,0))', font=f(9, color=MUTED))
@@ -304,7 +308,7 @@ cellv(wsC, 'D9', '=INDEX(L_MixSrc,MATCH(P_MixNom,L_MixNom,0))', font=f(9, color=
 section(wsC, 'B16', 'Formules (par ligne de l\'export)', 4)
 FX = [
     ('Input frais (tokens)', 'F = max(0, I − δ·CR − ε·CW)'),
-    ('Tokens équivalent output', 'T_O = F·s_I + CR·s_CR + CW·s_CW + O'),
+    (f'=IF(P_Base="Output du CSV","Tokens output (base de calcul)","Tokens équivalent output")', f'=IF(P_Base="Output du CSV","T_O = O   (output brut du CSV, sans ratio : C15)","T_O = F·s_I + CR·s_CR + CW·s_CW + O")'),
     ('Énergie (kWh)', 'E = T_O × e_O × PUE / 1000'),
     ('Empreinte (kgCO₂e)', 'CO₂e = T_O × FE_token'),
     ('FE_token calculé (EcoLogits)', 'FE = e_O × PUE × FE_mix / 10⁶ + fab'),
@@ -404,7 +408,7 @@ SC = [
     ('S_LCMv', 'Dernier mois complet (kg)', '=IF(S_LCM<DATE(S_An,1,1),0,SUMIFS(D_CO2,D_Jour,">"&EOMONTH(S_LCM,-1),D_Jour,"<="&S_LCM))', '0.000'),
     ('S_LCMp', 'Même mois, année précédente (kg)', '=SUMIFS(D_CO2,D_Jour,">"&EOMONTH(S_LCM,-13),D_Jour,"<="&EOMONTH(S_LCM,-12))', '0.000'),
     ('S_PrevTot', 'Année précédente complète (kg)', '=SUMIFS(D_CO2,D_An,S_An-1)', '0.000'),
-    ('S_TO', 'Tokens éq. output de l\'année', '=SUMIFS(D_TO,D_An,S_An)', F_INT),
+    ('S_TO', 'Tokens de calcul (T_O) de l\'année', '=SUMIFS(D_TO,D_An,S_An)', F_INT),
     ('S_kWh', 'Énergie de l\'année (kWh)', '=SUMIFS(D_kWh,D_An,S_An)', '0.000'),
     ('S_Brut', 'Coût brut de l\'année ($)', '=SUMIFS(D_Brut,D_An,S_An)', '0.00'),
     ('S_Lines', 'Lignes de l\'année', '=COUNTIFS(D_An,S_An)', F_INT),
@@ -679,9 +683,9 @@ xrow('s_I', G(f'IF(N(X_PO)>0,"= P_I / P_O = "&{tnum("X_PI")}&" / "&{tnum("X_PO")
 xrow('s_CR', G(f'IF(N(X_PO)>0,"= P_CR / P_O = "&{tnum("X_PCR")}&" / "&{tnum("X_PO")},{nopr})'), G('X_sCR'), 'General')
 xrow('s_CW', G(f'IF(N(X_PO)=0,{nopr},IF(X_PCW="","= s_I   (cache write non facturé par la grille)","= P_CW / P_O = "&{tnum("X_PCW")}&" / "&{tnum("X_PO")}))'), G('X_sCW'), 'General')
 
-xstep(5, 'Tokens équivalent output', "Input frais et cache pondérés par leurs rapports de prix, plus l'output.")
-xrow('T_O', '= F·s_I + CR·s_CR + CW·s_CW + O')
-xrow('', G(f'"= "&{ttok("X_F")}&" × "&{tnum("X_sI")}&" + "&{ttok("X_CR")}&" × "&{tnum("X_sCR")}&" + "&{ttok("X_CW")}&" × "&{tnum("X_sCW")}&" + "&{ttok("X_O")}'), G('X_TO'), F_INT, 'tokens', True, 30)
+xstep(5, 'Tokens de calcul (T_O)', '=IF(P_Base="Output du CSV","Base « Output du CSV » (Calcul, C15) : FE_token s\'applique directement aux tokens output de l\'export, sans rapport de prix ni convention de cache. Les étapes 2 à 4 sont données pour information et n\'entrent pas dans le calcul.","Tokens équivalent output : input frais et cache pondérés par leurs rapports de prix, plus l\'output.")')
+xrow('T_O', '=IF(P_Base="Output du CSV","= O","= F·s_I + CR·s_CR + CW·s_CW + O")')
+xrow('', G(f'IF(P_Base="Output du CSV","= "&{ttok("X_O")},"= "&{ttok("X_F")}&" × "&{tnum("X_sI")}&" + "&{ttok("X_CR")}&" × "&{tnum("X_sCR")}&" + "&{ttok("X_CW")}&" × "&{tnum("X_sCW")}&" + "&{ttok("X_O")})'), G('X_TO'), F_INT, 'tokens', True, 30)
 
 xstep(6, 'Énergie', None)
 para(wsX, xr - 0, 2, '=IF(X_Row="","","e_O : énergie par token généré (GPU et serveur, Wh/token), scénario EcoLogits « "&X_Scen&" ». PUE : efficacité du datacenter. La division par 1 000 convertit les Wh en kWh. L\'énergie n\'entre dans le CO₂e que lorsque FE_token vient d\'EcoLogits.")', 4, 30, 9, INK2); xr += 1
@@ -689,11 +693,11 @@ xrow('E', '= T_O × e_O × PUE / 1000')
 xrow('', G(f'"= "&{ttok("X_TO")}&" × "&{tsci("X_eO")}&" × "&{tnum("X_PUE")}&" / 1000"'), G('X_kWh'), '#,##0.00', 'kWh', True)
 
 xstep(7, "Facteur d'émission par token", None)
-para(wsX, xr, 2, '=IF(X_Row="","",IF(X_Src="EcoLogits",IF(P_Source="Table fournie","Modèle absent de votre table de facteurs : facteur","Facteur")&" d\'EcoLogits. FE_mix : mix électrique « "&P_MixNom&" » (gCO₂e/kWh). La division par 10⁶ convertit des Wh × g/kWh en kg"&IF(P_Fab="Oui"," ; fab ajoute la fabrication du matériel par token (kgCO₂e/token).","."),IF(X_Src="Forcé","Valeur forcée dans l\'onglet Calcul, en kgCO₂e par token équivalent output.","Valeur de la table de facteurs fournie ("&IF(X_Stat="H","hypothèse","sourcée")&"), en kgCO₂e par token équivalent output.")))', 4, 30, 9, INK2); xr += 1
+para(wsX, xr, 2, '=IF(X_Row="","",IF(X_Src="EcoLogits",IF(P_Source="Table fournie","Modèle absent de votre table de facteurs : facteur","Facteur")&" d\'EcoLogits. FE_mix : mix électrique « "&P_MixNom&" » (gCO₂e/kWh). La division par 10⁶ convertit des Wh × g/kWh en kg"&IF(P_Fab="Oui"," ; fab ajoute la fabrication du matériel par token (kgCO₂e/token).","."),IF(X_Src="Forcé","Valeur forcée dans l\'onglet Calcul, en kgCO₂e par token.","Valeur de la table de facteurs fournie ("&IF(X_Stat="H","hypothèse","sourcée")&"), en kgCO₂e par token.")))', 4, 30, 9, INK2); xr += 1
 xrow('FE_token', G('IF(X_Src="EcoLogits","= e_O × PUE × FE_mix / 10⁶"&IF(P_Fab="Oui"," + fab",""),"valeur de "&IF(X_Src="Forcé","Calcul (forcée)","la table de facteurs"))'))
 xrow('', G(f'IF(X_Src="EcoLogits","= "&{tsci("X_eO")}&" × "&{tnum("X_PUE")}&" × "&{tnum("P_Mix")}&" / 10⁶"&IF(P_Fab="Oui"," + "&{tsci("X_Fab")},""),"= "&{tsci("X_FE")})'), G('X_FE'), F_SCI, 'kgCO₂e/token', True)
 
-xstep(8, 'Empreinte carbone', "Tokens équivalent output multipliés par le facteur d'émission par token.")
+xstep(8, 'Empreinte carbone', '=IF(P_Base="Output du CSV","Tokens output","Tokens équivalent output")&" multipliés par le facteur d\'émission par token."')
 xrow('CO₂e', '= T_O × FE_token')
 xrow('', G(f'"= "&{ttok("X_TO")}&" × "&{tsci("X_FE")}'), G('X_CO2'), '#,##0.00', 'kgCO₂e', True)
 
@@ -708,7 +712,7 @@ wsX.freeze_panes = 'A5'
 title(wsE, 'Empreinte', None)
 cellv(wsE, 'B3', '="Année "&S_An&" · facteurs : "&P_Source&" · mix "&P_MixNom&IF(S_Cur," · projection au rythme des "&P_N&" derniers jours","")', font=f(10, color=MUTED))
 section(wsE, 'B5', 'Mois par mois', 10)
-head(wsE, 6, 2, ['Mois', 'Réel (kgCO₂e)', 'Projeté (kgCO₂e)', 'Total (kgCO₂e)', 'Cumul réel', 'Cumul projeté', 'Énergie', 'Tokens éq. output', 'Coût brut', 'gCO₂e par $'])
+head(wsE, 6, 2, ['Mois', 'Réel (kgCO₂e)', 'Projeté (kgCO₂e)', 'Total (kgCO₂e)', 'Cumul réel', 'Cumul projeté', 'Énergie', 'Tokens T_O', 'Coût brut', 'gCO₂e par $'])
 wsE.row_dimensions[6].height = 30
 for m in range(1, 13):
     r = 6 + m
@@ -748,7 +752,7 @@ for m in range(1, 13):
 NM = M1 - M0 + 1
 R0 = 40
 section(wsE, f'B{R0 - 2}', 'Classement des modèles (année affichée)', 10)
-head(wsE, R0 - 1, 2, ['Rang', 'Modèle', 'kgCO₂e', 'Part', 'Énergie', 'Tokens éq. output', 'Coût brut', 'gCO₂e par $', 'FE retenu (kgCO₂e/token)', 'Source du FE'])
+head(wsE, R0 - 1, 2, ['Rang', 'Modèle', 'kgCO₂e', 'Part', 'Énergie', 'Tokens T_O', 'Coût brut', 'gCO₂e par $', 'FE retenu (kgCO₂e/token)', 'Source du FE'])
 wsE.row_dimensions[R0 - 1].height = 30
 for k in range(NM):
     r = R0 + k
@@ -822,7 +826,7 @@ def tile(ws, r, c0, ncol, label, value, fmt, sub, big=22):
 tile(wsS, 8, 2, 3, '="Émissions "&S_An', '=S_YTD', F_KG, f'="Fourchette "&{txt_kg("S_YTD*P_Lo",False)}&" – "&{txt_kg("S_YTD*P_Hi",False)}')
 tile(wsS, 8, 5, 3, '=IF(S_Cur,"Atterrissage fin "&S_An,"Bilan "&S_An)', '=S_Land', F_KG,
      f'=IF(S_Cur,"Déjà émis "&{txt_kg("S_YTD",False)}&" · fourchette "&{txt_kg("S_Land*P_Lo",False)}&" – "&{txt_kg("S_Land*P_Hi",False)},"Année close : émissions réelles")')
-tile(wsS, 8, 8, 3, 'Tokens équivalent output', '=S_TO', F_TOK, '="Énergie "&IF(S_kWh>=1000,FIXED(S_kWh/1000,2)&" MWh",FIXED(S_kWh,1)&" kWh")&" (e_O × PUE, EcoLogits v2)"')
+tile(wsS, 8, 8, 3, '=IF(P_Base="Output du CSV","Tokens output (base de calcul)","Tokens équivalent output")', '=S_TO', F_TOK, '="Énergie "&IF(S_kWh>=1000,FIXED(S_kWh/1000,2)&" MWh",FIXED(S_kWh,1)&" kWh")&" (e_O × PUE, EcoLogits v2)"')
 tile(wsS, 8, 11, 3, 'Coût brut', '=S_Brut', '#,##0" $"', '=IF(S_Brut>0,FIXED(S_YTD*1000/S_Brut,1)&" gCO₂e par dollar","Pas de montant dans l\'export")')
 
 section(wsS, 'B12', 'Tendance', 12)
@@ -863,7 +867,7 @@ for k in range(5):
 
 AR = TR + 9
 section(wsS, f'B{AR}', 'À retenir', 12)
-s1 = f'=IF(S_Has,"En "&S_An&", l\'usage de GitHub Copilot a émis "&{txt_kg("S_YTD")}&" (fourchette "&{txt_kg("S_YTD*P_Lo")}&" à "&{txt_kg("S_YTD*P_Hi")}&") pour "&IF(S_TO>=1000000000,FIXED(S_TO/1000000000,1)&" Mds",FIXED(S_TO/1000000,1)&" M")&" de tokens équivalent output.","Importez un export pour obtenir la synthèse.")'
+s1 = f'=IF(S_Has,"En "&S_An&", l\'usage de GitHub Copilot a émis "&{txt_kg("S_YTD")}&" (fourchette "&{txt_kg("S_YTD*P_Lo")}&" à "&{txt_kg("S_YTD*P_Hi")}&") pour "&IF(S_TO>=1000000000,FIXED(S_TO/1000000000,1)&" Mds",FIXED(S_TO/1000000,1)&" M")&IF(P_Base="Output du CSV"," de tokens output."," de tokens équivalent output."),"Importez un export pour obtenir la synthèse.")'
 s2 = '=IF(Empreinte!C40="","","Le premier modèle, "&Empreinte!C40&", représente "&FIXED(Empreinte!E40*100,0)&" % des émissions de l\'année ; les cinq premiers en représentent "&FIXED(SUM(Empreinte!E40:E44)*100,0)&" %.")'
 s3 = f'=IF(NOT(S_Has),"",IF(S_Cur,"Au rythme des "&P_N&" derniers jours, l\'année se terminerait vers "&{txt_kg("S_Land")}&IF(S_PrevTot>0," ("&IF(S_Land>=S_PrevTot,"+","")&FIXED((S_Land/S_PrevTot-1)*100,0)&" % par rapport à "&(S_An-1)&").","."),"L\'année "&S_An&" est close : bilan de "&{txt_kg("S_YTD")}&"."))'
 s4 = '=IF(S_Brut>0,"Intensité : "&FIXED(S_YTD*1000/S_Brut,1)&" gCO₂e par dollar facturé (montant brut).","")'
@@ -875,7 +879,7 @@ VR = AR + 6
 section(wsS, f'B{VR}', 'Volumes de tokens (année affichée)', 12)
 VK = [('input', 'D_I', 'Colonne input de l\'export'), ('cache_read', 'D_CR', 'Colonne cache_read de l\'export'),
       ('cache_write', 'D_CW', 'Colonne cache_write de l\'export'), ('output', 'D_O', 'Colonne output de l\'export'),
-      ('Équivalent output', 'D_TO', 'Pondération par modèle (Calcul)')]
+      ('Équivalent output', 'D_TOeq', 'Pondération par modèle (Calcul)')]
 for i, (lab, rng, sub) in enumerate(VK):
     tile(wsS, VR + 1, 2 + 2 * i, 2 if i < 4 else 4, lab, f'=SUMIFS({rng},D_An,S_An,D_Lig,">0")', F_TOK, sub, 16)
 VM = VR + 5
@@ -885,7 +889,7 @@ def vhead(r, first):
     for c, lab in [(2, first), (9, 'input'), (10, 'cache_read'), (11, 'cache_write'), (12, 'output'), (13, 'Éq. output')]:
         x = wsS.cell(r, c, lab); x.font = f(9, True, INK2); x.alignment = Alignment(horizontal='left' if c == 2 else 'right')
     for c in range(2, 14): wsS.cell(r, c).fill = HEAD_FILL; wsS.cell(r, c).border = B_BOT
-VRNG = ['D_I', 'D_CR', 'D_CW', 'D_O', 'D_TO']
+VRNG = ['D_I', 'D_CR', 'D_CW', 'D_O', 'D_TOeq']
 vhead(VM + 1, 'Mois')
 for m in range(1, 13):
     r = VM + 1 + m
@@ -924,6 +928,7 @@ MT = [
     ('Objet', "Le classeur estime l'empreinte carbone de l'inférence des modèles utilisés via GitHub Copilot, jour par jour, à partir de l'export « AI usage report ». C'est la déclinaison Excel du tableau de bord HTML : mêmes formules, mêmes facteurs, mêmes contrôles."),
     ('Formules', "Input frais : F = max(0, I − δ·CR − ε·CW). Tokens équivalent output : T_O = F·s_I + CR·s_CR + CW·s_CW + O, chaque catégorie étant pondérée par son prix rapporté au prix de l'output du même modèle (s_I = P_I / P_O, etc.). Énergie : E = T_O × e_O × PUE / 1000. Empreinte : CO₂e = T_O × FE_token."),
     ('Convention de l\'input (δ, ε)', "GitHub ne documente pas si la colonne input de l'export contient déjà le cache. Pour chaque modèle : convention forcée dans Calcul, sinon C2 (si CR + CW dépasse I sur au moins une ligne, la convention est forcément exclusive), sinon C3 (rapprochement des coûts de la famille), sinon la convention documentée de l'API du fournisseur."),
+    ('Base de calcul', "Au choix dans Calcul (cellule C15). « Équivalent output » (par défaut) : formules ci-dessus. « Output du CSV » : T_O = O, soit CO₂e = O × FE_token et E = O × e_O × PUE / 1000, sans ratio de prix ni convention δ/ε. Facteurs, sources, contrôles, projections et démonstration suivent la base choisie ; les volumes de tokens de la Synthèse affichent toujours les deux volumes."),
     ('Prix', "Grille GitHub du 20 octobre 2026, palier standard, en dollars par million de tokens. Le palier long contexte n'est pas identifiable dans l'export. Quand le cache write n'est pas facturé mais que CW > 0, s_CW = s_I. Le prix du cache read de Claude Sonnet 5.5 était de 0,20 $ avant le 1er octobre 2026 : les lignes antérieures utilisent la ligne « [ancien tarif] ». Claude Opus 4.5, 4.6, 4.7 et Claude Sonnet 4.5 ne figurent plus dans la grille GitHub : leurs tarifs publics de l'API Anthropic sont utilisés. Les modèles « Auto: X » utilisent les paramètres de X."),
     ('Facteurs d\'émission', "FE_token provient de votre table de facteurs en kgCO₂e par token (transmise le 23 octobre 2026), dont chaque ligne est marquée S (sourcé) ou H (hypothèse). Les modèles absents de la table sont calculés avec EcoLogits (carbon-footprint-modeling-tool de Boris Ruf, scénarios EcoLogits v2, commit 841bd2a du 9 novembre 2026) : FE = PUE (1,2) × énergie GPU + serveur par token × intensité du mix électrique + fabrication du matériel par token (scope 3). Les modèles de 2026 absents d'EcoLogits sont rattachés au scénario le plus proche (marqués « proxy »)."),
     ('Mix électrique', "Les régions d'hébergement des modèles ne sont pas publiées : le mix est traité en scénarios (France 2020 EEA 51,1 g/kWh par défaut ; UE 2025 IEA 170 ; Monde 2025 IEA 435 ; USA 2021 OWID 379 ; Azure USA 352,8 ; Monde EcoLogits 590,5). Les valeurs IEA portent sur le CO₂ seul."),
@@ -1046,7 +1051,7 @@ cellv(wsP, 'B6', 'Année de base', font=f(10, True)); cellv(wsP, 'C6', '=S_An', 
 note(wsP, 'D6', "← année choisie dans Synthèse (cellule C6) ; base attendue : la dernière année des données")
 cellv(wsP, 'B7', 'CO₂e de la base (kg)', font=f(10, True)); cellv(wsP, 'C7', '=A_Base', F_KG0)
 cellv(wsP, 'D7', '=IF(NOT(S_Has),"importez un export pour calculer la base",IF(A_Miss>0,"année "&S_An&" extrapolée sur 12 mois : mesuré + rythme moyen des mois de référence × "&A_Miss&" jours sans donnée (détail en ligne 51)","bilan réel de l\'année (12 mois couverts)"))', font=f(9, color=MUTED))
-cellv(wsP, 'B8', 'Tokens éq. output (base)', font=f(10, True)); cellv(wsP, 'C8', '=A_BaseTO', F_INT)
+cellv(wsP, 'B8', 'Tokens T_O (base)', font=f(10, True)); cellv(wsP, 'C8', '=A_BaseTO', F_INT)
 note(wsP, 'D8', "tokens de l'année, extrapolés sur 12 mois avec la même règle que le CO₂e")
 cellv(wsP, 'B9', 'Utilisateurs actifs (base)', font=f(10, True)); inp(wsP, 'C9', None, F_INT)
 note(wsP, 'D9', "← facultatif : nombre d'utilisateurs distincts de l'année (vue Synthèse du tableau HTML), pour le détail par utilisateur")
@@ -1069,7 +1074,7 @@ for a, (k, nm, col, u, t, i) in enumerate(ABQ):
     for cc in 'BCDEFG': wsP[f'{cc}{r0 + 3}'].border = Border(bottom=Side(style='hair', color=LINE))
 note(wsP, 'B30', "Intensité à 0 % = facteurs d'émission figés, comme dans le reste du classeur. Les années avant 2027 ne sont pas projetées : si la base est antérieure à 2026, 2027 part directement de la base.")
 section(wsP, 'B32', 'Projections', 9)
-head(wsP, 33, 2, ['Année'] + [f'{k} · {nm} (kgCO₂e)' for k, nm, *_ in ABQ] + ['Abaque affiché (kgCO₂e)', 'Tokens éq. output', 'Utilisateurs', 'gCO₂e / M tokens'])
+head(wsP, 33, 2, ['Année'] + [f'{k} · {nm} (kgCO₂e)' for k, nm, *_ in ABQ] + ['Abaque affiché (kgCO₂e)', 'Tokens T_O', 'Utilisateurs', 'gCO₂e / M tokens'])
 wsP.row_dimensions[33].height = 30
 cellv(wsP, 'B34', '=S_An', '0', f(10, True))
 for c in range(4): cellv(wsP, f'{"CDEF"[c]}34', '=A_Base', F_KG0, f(10, True))
@@ -1131,10 +1136,10 @@ for c, fm in [('C', F_INT), ('D', F_INT), ('F', F_KG0), ('G', F_KG0), ('H', F_KG
 for c in 'BCDEFGHIJK': wsP[f'{c}68'].border = Border(top=thin)
 X = [('A_NRef', 'Mois de référence retenus', '=SUM(J56:J67)', '0'),
      ('A_Rate', 'Rythme retenu (kgCO₂e/jour)', '=IF(A_NRef>0,SUMPRODUCT(J56:J67,F56:F67)/SUMPRODUCT(J56:J67,D56:D67),IF(D68>0,F68/D68,0))', '0.000'),
-     ('A_RateT', 'Rythme retenu (tokens éq. output/jour)', '=IF(A_NRef>0,SUMPRODUCT(J56:J67,I56:I67)/SUMPRODUCT(J56:J67,D56:D67),IF(D68>0,I68/D68,0))', F_INT),
+     ('A_RateT', 'Rythme retenu (tokens T_O/jour)', '=IF(A_NRef>0,SUMPRODUCT(J56:J67,I56:I67)/SUMPRODUCT(J56:J67,D56:D67),IF(D68>0,I68/D68,0))', F_INT),
      ('A_Miss', 'Jours sans donnée', '=C68-D68', '0'),
      ('A_Base', 'CO₂e de la base extrapolée (kg)', '=H68', F_KG0),
-     ('A_BaseTO', 'Tokens éq. output de la base extrapolée', '=I68+A_RateT*A_Miss', F_INT)]
+     ('A_BaseTO', 'Tokens T_O de la base extrapolée', '=I68+A_RateT*A_Miss', F_INT)]
 for n, (nm, lab, fm, fmt) in enumerate(X):
     r = 70 + n; cellv(wsP, f'B{r}', lab, font=f(10, True)); cellv(wsP, f'C{r}', fm, fmt); name(nm, f"'Projections 2030'!$C${r}")
 wsP.freeze_panes = 'A5'
