@@ -165,7 +165,7 @@ FAMLAB = {k: l for k, l, _, _ in FAMS}
 
 # ---------- Modèles ----------
 def norm(s):
-    t = str(s or '').lower(); t = re.sub(r'^\s*auto\s*[:\-–]\s*', '', t); fast = 'fast' in t
+    t = str(s or '').lower(); t = re.sub(r'^\s*auto\s*[:\-–]\s*', '', t); t = re.sub(r'^\s*fusion\s*(\([^)]*\))?\s*[:\-–]\s*', '', t); fast = 'fast' in t
     t = re.sub(r'\(.*?\)', ' ', t); t = re.sub(r'\bpreview\b|\bfast mode\b|\bfast\b', ' ', t)
     t = re.sub(r'(\d)[\s_-]+(?=\d)', r'\1.', t); t = re.sub(r'[^a-z0-9.]', '', t); t = re.sub(r'^claude', '', t)
     return t + ('~fast' if fast else '')
@@ -196,7 +196,7 @@ EXPORT = ['date', 'username', 'product', 'sku', 'model', 'quantity', 'unit-type'
 def R(c): return f'TData[[#This Row],[{c}]]'
 L_ = R('Ligne')
 HELP = [
-    ('Modele', f'IF({R("date")}="","",IF(LEFT(TRIM({R("model")}),5)="Auto:",TRIM(MID(TRIM({R("model")}),6,200)),TRIM({R("model")})))', None),
+    ('Modele', f'IF({R("date")}="","",IF(LEFT(TRIM({R("model")}),5)="Auto:",TRIM(MID(TRIM({R("model")}),6,200)),IF(AND(LEFT(TRIM({R("model")}),7)="Fusion ",ISNUMBER(FIND("):",{R("model")}))),TRIM(MID({R("model")},FIND("):",{R("model")})+2,200)),TRIM({R("model")}))))', None),
     ('Jour', f'IF({R("date")}="","",IFERROR(IF(ISNUMBER({R("date")}),INT({R("date")}),DATEVALUE({R("date")})),""))', F_DATE),
     ('Modele_cle', f'IF({R("Modele")}="","",IF(COUNTIFS(M_Nom,{R("Modele")}&" [ancien tarif]",M_Avant,">"&{R("Jour")})>0,{R("Modele")}&" [ancien tarif]",{R("Modele")}))', None),
     ('Ligne', f'IF(OR({R("Modele_cle")}="",AND({R("product")}<>"",ISERROR(SEARCH("copilot",{R("product")})))),"",IFERROR(MATCH({R("Modele_cle")},M_Nom,0),MATCH("(Autre modèle)",M_Nom,0)))', '0'),
@@ -318,7 +318,7 @@ for i, (a, b) in enumerate(FX):
 note(wsC, 'B23', "I, O, CR, CW : colonnes input, output, cache_read, cache_write. δ, ε : convention de l'input (1 = l'input contient déjà le cache). s_I, s_CR, s_CW : prix rapportés au prix de l'output. Les formules sont dans les colonnes bleues de l'onglet Données.")
 
 section(wsC, f'B{M0 - 3}', 'Paramètres par modèle', 25)
-note(wsC, f'B{M0 - 2}', "Source de chaque facteur : cliquez sur « Source du FE » (dernière colonne) ou ouvrez l'onglet Sources. Grille GitHub du 20/10/2026 ($ par million de tokens). Pour un nouveau modèle, remplissez une ligne vide en bas de la table (au minimum Modèle, prix et e_O). Les noms « Auto: X » utilisent la ligne de X. « (Autre modèle) » sert aux modèles inconnus.")
+note(wsC, f'B{M0 - 2}', "Source de chaque facteur : cliquez sur « Source du FE » (dernière colonne) ou ouvrez l'onglet Sources. Grille GitHub du 20/10/2026 ($ par million de tokens). Pour un nouveau modèle, remplissez une ligne vide en bas de la table (au minimum Modèle, prix et e_O). Les noms « Auto: X » et « Fusion (…): X » utilisent la ligne de X. « (Autre modèle) » sert aux modèles inconnus.")
 MH = ['Modèle', 'Famille', 'Convention forcée', 'Convention appliquée', 'Origine', 'δ', 'ε', 'P_I', 'P_CR', 'P_CW', 'P_O', 'Tarif valable avant le',
       's_I', 's_CR', 's_CW', 'Scénario EcoLogits', 'e_O (Wh/token)', 'PUE', 'fab (kgCO₂e/token)', 'FE table (kgCO₂e/token)', 'S/H',
       'FE forcé (kgCO₂e/token)', 'FE calculé (kgCO₂e/token)', 'FE retenu (kgCO₂e/token)', 'Source du FE']
@@ -638,7 +638,7 @@ note(wsX, 'D6', "← choisissez une ligne de la table Calcul (par défaut : le p
 cellv(wsX, 'B7', 'Année', font=f(10, True)); cellv(wsX, 'C7', '=S_An', '0', align=Alignment(horizontal='left'))
 note(wsX, 'D7', "← choisie dans Synthèse (cellule C6)")
 cellv(wsX, 'B8', 'Lignes d\'usage réel', font=f(10, True)); cellv(wsX, 'C8', '=X_N', F_INT, align=Alignment(horizontal='left'))
-para(wsX, 9, 2, '=IF(X_Row="","Choisissez dans la cellule jaune un modèle de la table Calcul.","Modèle « "&X_Sel&" », année "&S_An&" : "&FIXED(X_N,0)&" lignes d\'usage réel, sans projection. Les lignes « Auto: X » sont comptées avec X, comme dans tout le classeur.")', 4, 18, 10, INK2)
+para(wsX, 9, 2, '=IF(X_Row="","Choisissez dans la cellule jaune un modèle de la table Calcul.","Modèle « "&X_Sel&" », année "&S_An&" : "&FIXED(X_N,0)&" lignes d\'usage réel, sans projection. Les lignes « Auto: X » et « Fusion (…): X » sont comptées avec X, comme dans tout le classeur.")', 4, 18, 10, INK2)
 para(wsX, 10, 2, "Chaque formule s'applique à chaque ligne ℓ de l'onglet Données (colonnes bleues). Les formules sont linéaires et les paramètres constants pour une ligne de la table Calcul : on les applique donc aux sommes des lignes. Valeurs arrondies à l'affichage, calculs en pleine précision.", 4, 30, 9, MUTED)
 
 xr = 12
@@ -906,7 +906,7 @@ for j in range(5):
 for c in range(2, 14): wsS.cell(r, c).border = Border(top=Side(style='thin', color=INK2))
 VD = VM + 16
 section(wsS, f'B{VD}', 'Volumes de tokens par modèle (classés comme dans Empreinte)', 12)
-note(wsS, f'B{VD + 1}', "Les noms « Auto: X » sont regroupés avec X, comme dans Empreinte. Volumes bruts de l'export (lignes Copilot) ; l'équivalent output pondère chaque catégorie par son prix rapporté au prix de l'output du même modèle.")
+note(wsS, f'B{VD + 1}', "Les noms « Auto: X » et « Fusion (…): X » sont regroupés avec X, comme dans Empreinte. Volumes bruts de l'export (lignes Copilot) ; l'équivalent output pondère chaque catégorie par son prix rapporté au prix de l'output du même modèle.")
 vhead(VD + 2, 'Modèle')
 for k in range(NM):
     r = VD + 3 + k; er = R0 + k
@@ -929,7 +929,7 @@ MT = [
     ('Formules', "Input frais : F = max(0, I − δ·CR − ε·CW). Tokens équivalent output : T_O = F·s_I + CR·s_CR + CW·s_CW + O, chaque catégorie étant pondérée par son prix rapporté au prix de l'output du même modèle (s_I = P_I / P_O, etc.). Énergie : E = T_O × e_O × PUE / 1000. Empreinte : CO₂e = T_O × FE_token."),
     ('Convention de l\'input (δ, ε)', "GitHub ne documente pas si la colonne input de l'export contient déjà le cache. Pour chaque modèle : convention forcée dans Calcul, sinon C2 (si CR + CW dépasse I sur au moins une ligne, la convention est forcément exclusive), sinon C3 (rapprochement des coûts de la famille), sinon la convention documentée de l'API du fournisseur."),
     ('Base de calcul', "Au choix dans Calcul (cellule C15). « Équivalent output » (par défaut) : formules ci-dessus. « Output du CSV » : T_O = O, soit CO₂e = O × FE_token et E = O × e_O × PUE / 1000, sans ratio de prix ni convention δ/ε. Facteurs, sources, contrôles, projections et démonstration suivent la base choisie ; les volumes de tokens de la Synthèse affichent toujours les deux volumes."),
-    ('Prix', "Grille GitHub du 20 octobre 2026, palier standard, en dollars par million de tokens. Le palier long contexte n'est pas identifiable dans l'export. Quand le cache write n'est pas facturé mais que CW > 0, s_CW = s_I. Le prix du cache read de Claude Sonnet 5.5 était de 0,20 $ avant le 1er octobre 2026 : les lignes antérieures utilisent la ligne « [ancien tarif] ». Claude Opus 4.5, 4.6, 4.7 et Claude Sonnet 4.5 ne figurent plus dans la grille GitHub : leurs tarifs publics de l'API Anthropic sont utilisés. Les modèles « Auto: X » utilisent les paramètres de X."),
+    ('Prix', "Grille GitHub du 20 octobre 2026, palier standard, en dollars par million de tokens. Le palier long contexte n'est pas identifiable dans l'export. Quand le cache write n'est pas facturé mais que CW > 0, s_CW = s_I. Le prix du cache read de Claude Sonnet 5.5 était de 0,20 $ avant le 1er octobre 2026 : les lignes antérieures utilisent la ligne « [ancien tarif] ». Claude Opus 4.5, 4.6, 4.7 et Claude Sonnet 4.5 ne figurent plus dans la grille GitHub : leurs tarifs publics de l'API Anthropic sont utilisés. Les modèles « Auto: X » et « Fusion (Standard/High/Max): X » utilisent les paramètres de X."),
     ('Facteurs d\'émission', "FE_token provient de votre table de facteurs en kgCO₂e par token (transmise le 23 octobre 2026), dont chaque ligne est marquée S (sourcé) ou H (hypothèse). Les modèles absents de la table sont calculés avec EcoLogits (carbon-footprint-modeling-tool de Boris Ruf, scénarios EcoLogits v2, commit 841bd2a du 9 novembre 2026) : FE = PUE (1,2) × énergie GPU + serveur par token × intensité du mix électrique + fabrication du matériel par token (scope 3). Les modèles de 2026 absents d'EcoLogits sont rattachés au scénario le plus proche (marqués « proxy »)."),
     ('Mix électrique', "Les régions d'hébergement des modèles ne sont pas publiées : le mix est traité en scénarios (France 2020 EEA 51,1 g/kWh par défaut ; UE 2025 IEA 170 ; Monde 2025 IEA 435 ; USA 2021 OWID 379 ; Azure USA 352,8 ; Monde EcoLogits 590,5). Les valeurs IEA portent sur le CO₂ seul."),
     ('Projection', "L'atterrissage de fin d'année prolonge le rythme quotidien moyen des N derniers jours de données (28 par défaut), ajusté du pourcentage choisi, jusqu'au 31 décembre. C'est une version simplifiée du modèle de projection du tableau HTML (utilisateurs × activité × usage × intensité) : Excel n'en reprend pas la fourchette P10–P90. La fourchette affichée applique au résultat central les multiplicateurs d'incertitude de Calcul (×0,5 et ×2 par défaut)."),
@@ -945,11 +945,12 @@ for h, t in MT:
 # ---------- Sources des facteurs ----------
 TOOL = 'https://borisruf.github.io/carbon-footprint-modeling-tool/?id='
 UFROM = SRC.get('user_from', {})
+UPD = set(SRC.get('updated', []))  # lignes mises à jour le 07/12/2026 (Confluence)
 title(wsR, 'Sources', "Origine de FE_token pour chaque ligne de la table des modèles de l'onglet Calcul. Les colonnes suivent les réglages de Calcul (source des facteurs, mix, valeurs forcées).")
 setw(wsR, {'B': 30, 'C': 13, 'D': 17, 'E': 70, 'F': 24, 'G': 26, 'H': 10, 'I': 20})
 section(wsR, 'B5', 'Références', 8)
 REFS = [
-    ("Votre table de facteurs kgCO₂e/token (« Fusion ligne à ligne », 23/10/2026)", "FE_token par défaut. Document interne, non diffusé : chaque ligne y porte sa référence.", None),
+    ("Votre table de facteurs kgCO₂e/token (« Fusion ligne à ligne », 23/10/2026, mise à jour le 07/12/2026)", "FE_token par défaut. Document interne, non diffusé : chaque ligne y porte sa référence. 14 lignes mises à jour le 07/12/2026 d'après Confluence.", None),
     ("EcoLogits, méthodologie de l'inférence LLM (GenAI Impact)", "Méthode de calcul de e_O et du facteur de repli.", 'https://ecologits.ai/0.9/methodology/llm_inference/'),
     ("carbon-footprint-modeling-tool (Boris Ruf)", "Scénarios EcoLogits v2 par modèle (énergie GPU + serveur par token, fabrication, PUE).", 'https://github.com/borisruf/carbon-footprint-modeling-tool'),
     ("Mix électrique", '=P_MixNom&" : "&INDEX(L_MixSrc,MATCH(P_MixNom,L_MixNom,0))', None),
@@ -960,7 +961,7 @@ for i, (n, u, url) in enumerate(REFS):
     if url: cellv(wsR, f'B{r}', f'=HYPERLINK("{url}","{n}")', font=Font(name=FONT, size=10, color='0000CC', underline='single'))
     else: cellv(wsR, f'B{r}', n, font=f(10, True))
     cellv(wsR, f'E{r}', u, font=f(10, color=INK2))
-para(wsR, 12, 2, "Types : « Table (sourcé) » = valeur de votre table marquée Source ; « Table (hypothèse) » = valeur de votre table recopiée d'un modèle voisin ; « EcoLogits » = calcul à partir du scénario EcoLogits (Exact = scénario du modèle, Proxy = scénario du modèle le plus proche) ; « Forcé » = valeur saisie dans Calcul. Les noms « Auto: X » utilisent la ligne de X. La dernière colonne compare au calcul EcoLogits : un écart supérieur à 10 dans un sens ou dans l'autre est à vérifier.", 8, 44, 9, MUTED)
+para(wsR, 12, 2, "Types : « Table (sourcé) » = valeur de votre table marquée Source ; « Table (hypothèse) » = valeur de votre table recopiée d'un modèle voisin ; « EcoLogits » = calcul à partir du scénario EcoLogits (Exact = scénario du modèle, Proxy = scénario du modèle le plus proche) ; « Forcé » = valeur saisie dans Calcul. Les noms « Auto: X » et « Fusion (…): X » utilisent la ligne de X. La dernière colonne compare au calcul EcoLogits : un écart supérieur à 10 dans un sens ou dans l'autre est à vérifier.", 8, 44, 9, MUTED)
 section(wsR, f'B{SR0 - 2}', 'Source de FE_token par modèle', 8)
 head(wsR, SR0 - 1, 2, ['Modèle', 'FE retenu (kgCO₂e/token)', 'Type de source', 'Origine du facteur', 'Lien', 'Énergie e_O : scénario EcoLogits', 'Exact / proxy', 'EcoLogits ÷ facteur'])
 wsR.row_dimensions[SR0 - 1].height = 30
@@ -979,14 +980,15 @@ for i in range(NMOD + NBLANK):
     htxt = (f'{tl}&", marquée Hypothèse : reprend la valeur sourcée de « {" » et « ".join(fr)} »."' if fr
             else f'{tl}&", marquée Hypothèse : origine non documentée (aucune ligne sourcée de même valeur)."' if tn
             else f'{tl}&", marquée Hypothèse."')
+    stxt = '", mise à jour le 07/12/2026 (source Confluence)."' if tn in UPD else '" (23/10/2026), marquée Source."'
     eco = '"Calcul EcoLogits, scénario « "&' + M('Scen') + '&" » : e_O × PUE × mix « "&P_MixNom&" »"&IF(P_Fab="Oui"," + fabrication du matériel","")&"."'
-    cellv(wsR, f'E{r}', f'=IF({B}="","",IF(D{r}="Forcé","Valeur forcée dans Calcul (colonne FE forcé).",IF(D{r}="Table (sourcé)",{tl}&" (23/10/2026), marquée Source.",IF(D{r}="Table (hypothèse)",{htxt},IF(AND(P_Source="Table fournie",{M("FET")}=""),"Absent de votre table. ","")&{eco}))))',
+    cellv(wsR, f'E{r}', f'=IF({B}="","",IF(D{r}="Forcé","Valeur forcée dans Calcul (colonne FE forcé).",IF(D{r}="Table (sourcé)",{tl}&{stxt},IF(D{r}="Table (hypothèse)",{htxt},IF(AND(P_Source="Table fournie",{M("FET")}=""),"Absent de votre table. ","")&{eco}))))',
           font=f(10, color=INK2), align=Alignment(wrap_text=True, vertical='top'))
     eurl = TOOL + d['eco']['id'] if d else None
     tgt = rowof.get(fr[0]) if fr else None
     hl = f'HYPERLINK("#\'Sources\'!B{tgt - M0 + SR0}","Ligne « {fr[0]} »")' if tgt else '"—"'
     el = f'HYPERLINK("{eurl}","Scénario EcoLogits")' if eurl else '"—"'
-    cellv(wsR, f'F{r}', f'=IF({B}="","",IF(D{r}="Table (sourcé)","Document interne",IF(D{r}="Table (hypothèse)",{hl},IF(D{r}="EcoLogits",{el},"—"))))', font=LINK if d else f())
+    cellv(wsR, f'F{r}', f'=IF({B}="","",IF(D{r}="Table (sourcé)",{'"Confluence (interne)"' if tn in UPD else '"Document interne"'},IF(D{r}="Table (hypothèse)",{hl},IF(D{r}="EcoLogits",{el},"—"))))', font=LINK if d else f())
     if d: cellv(wsR, f'G{r}', f'=IF({B}="","",HYPERLINK("{eurl}",{M("Scen")}))', font=LINK)
     else: cellv(wsR, f'G{r}', f'=IF({B}="","",{M("Scen")})')
     cellv(wsR, f'H{r}', f'=IF({B}="","",IF(ISNUMBER(SEARCH("proxy",{M("Scen")})),"Proxy","Exact"))')
